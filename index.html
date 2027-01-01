@@ -967,6 +967,25 @@
     <!-- Toast Notifikasi -->
     <div id="toast-box" class="fixed top-5 right-5 z-[60] hidden px-4 py-3 rounded-xl shadow-xl text-xs font-bold text-white flex items-center gap-2 transition-all"></div>
 
+    <!-- Modal Pengesahan Tersuai (Confirmation) -->
+    <div id="confirm-modal" class="fixed inset-0 z-[70] hidden bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-sm w-full shadow-2xl overflow-hidden border border-sand-200 p-5 space-y-4">
+            <div class="flex items-start gap-3">
+                <div class="w-10 h-10 rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center shrink-0">
+                    <i data-lucide="alert-circle" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <h4 id="confirm-modal-title" class="font-bold text-coffee-800 text-sm">Sahkan Tindakan</h4>
+                    <p id="confirm-modal-msg" class="text-xs text-coffee-600 mt-1">Adakah anda pasti mahu meneruskan tindakan ini?</p>
+                </div>
+            </div>
+            <div class="flex items-center justify-end gap-2 pt-2 border-t border-sand-100">
+                <button type="button" id="confirm-cancel-btn" class="px-4 py-2 rounded-xl bg-sand-100 hover:bg-sand-200 text-coffee-700 text-xs font-bold transition">Batal</button>
+                <button type="button" id="confirm-ok-btn" class="px-4 py-2 rounded-xl bg-ocean-500 hover:bg-ocean-600 text-white text-xs font-bold shadow transition">Ya, Teruskan</button>
+            </div>
+        </div>
+    </div>
+
     <!-- ========================================== -->
     <!-- LOGIK JAVASCRIPT UTAMA (100% BERSIH)       -->
     <!-- ========================================== -->
@@ -1248,6 +1267,27 @@
                 const el = document.getElementById(id);
                 if (el) el.classList.add('hidden');
             }
+
+            let pendingConfirmCallback = null;
+
+            function showConfirm(title, message, onConfirm) {
+                document.getElementById('confirm-modal-title').textContent = title || 'Sahkan Tindakan';
+                document.getElementById('confirm-modal-msg').textContent = message || 'Adakah anda pasti?';
+                pendingConfirmCallback = onConfirm;
+                openModal('confirm-modal');
+            }
+
+            document.getElementById('confirm-cancel-btn').addEventListener('click', function () {
+                pendingConfirmCallback = null;
+                closeModal('confirm-modal');
+            });
+
+            document.getElementById('confirm-ok-btn').addEventListener('click', function () {
+                const cb = pendingConfirmCallback;
+                pendingConfirmCallback = null;
+                closeModal('confirm-modal');
+                if (typeof cb === 'function') cb();
+            });
 
             document.querySelectorAll('[data-close]').forEach(function (btn) {
                 btn.addEventListener('click', function () {
@@ -1702,29 +1742,24 @@
                 const existing = cart.find(function (c) { return c.sig === sig; });
                 if (existing) {
                     existing.qty += 1;
+            function addItemDirectlyToCart(item) {
+                const sig = item.id + '|';
+                const existing = cart.find(function (c) { return c.sig === sig; });
+                if (existing) {
+                    existing.qty += 1;
                 } else {
                     cart.push({
                         sig: sig,
-                        id: currentAddonItem.id,
-                        name: currentAddonItem.name,
-                        category: currentAddonItem.category,
+                        id: item.id,
+                        name: item.name,
+                        category: item.category,
                         qty: 1,
-                        unitPrice: currentAddonItem.price + addonSum,
-                        addons: selectedAddons
+                        unitPrice: Number(item.price || 0),
+                        addons: []
                     });
                 }
-
-                closeModal('addon-modal');
                 renderCart();
-                showToast(currentAddonItem.name + ' ditambah ke troli!');
-            });
-
-            // ==========================================
-            // POPUP TROLI (+ NEW SALES) & CARIAN LANGSUNG
-            // ==========================================
-            function updateCartBadge() {
-                const count = cart.reduce(function (s, i) { return s + i.qty; }, 0);
-                document.getElementById('cart-badge-count').textContent = String(count);
+                showToast(item.name + ' terus ditambah ke troli!');
             }
 
             function renderPopupSearchResults() {
@@ -1750,7 +1785,11 @@
 
                 filtered.forEach(function (item) {
                     const row = document.createElement('div');
-                    row.className = 'flex items-center justify-between gap-2 p-2.5 bg-white rounded-xl border border-sand-200 hover:border-ocean-500/50 hover:bg-cyan-50/40 transition';
+                    row.className = 'flex items-center justify-between gap-2 p-2.5 bg-white rounded-xl border border-sand-200 hover:border-ocean-500/50 hover:bg-cyan-50/40 transition cursor-pointer';
+                    row.title = 'Klik untuk terus masuk ke troli';
+                    row.addEventListener('click', function () {
+                        addItemDirectlyToCart(item);
+                    });
 
                     const info = document.createElement('div');
                     info.className = 'min-w-0 flex-1';
@@ -1780,7 +1819,8 @@
                     addBtn.type = 'button';
                     addBtn.className = 'px-2.5 py-1.5 rounded-lg bg-ocean-500 hover:bg-ocean-600 text-white text-[10px] font-bold transition';
                     addBtn.textContent = '+ Tambah';
-                    addBtn.addEventListener('click', function () {
+                    addBtn.addEventListener('click', function (e) {
+                        e.stopPropagation();
                         openAddonModal(item);
                     });
 
@@ -2334,323 +2374,26 @@
                     price: parseFloat(Number(document.getElementById('menu-price').value || 0).toFixed(2)),
                     stock: stockRaw === '' ? null : Math.max(0, parseInt(stockRaw, 10) || 0)
                 };
-                if (editId) {
-                    const idx = menuItems.findIndex(function (m) { return m.id === editId; });
-                    if (idx !== -1) menuItems[idx] = Object.assign({ id: editId }, payload);
-                    showToast('Menu dikemas kini!');
-                } else {
-                    menuItems.push(Object.assign({ id: 'm' + Date.now() }, payload));
-                    showToast('Menu baharu ditambah!');
-                }
-                saveState();
-                closeModal('menu-modal');
-                renderMenuTable();
-                renderPosMenu();
-            });
+                const title = editId ? 'Sahkan Kemas Kini Menu' : 'Sahkan Tambah Menu';
+                const msg = editId
+                    ? 'Kemas kini menu "' + payload.name + '" (' + fmtRM(payload.price) + ')?'
+                    : 'Tambah menu baharu "' + payload.name + '" (' + fmtRM(payload.price) + ')?';
 
-            document.getElementById('download-template-btn').addEventListener('click', function () {
-                if (!window.XLSX) {
-                    showToast('Pustaka Excel tidak tersedia.', 'error');
-                    return;
-                }
-                const sample = [
-                    { Nama: 'Tomyam Ayam', Kategori: 'Tomyam & Sup', Harga: 14.00, Stok: 30 },
-                    { Nama: 'Nasi Goreng Pattaya', Kategori: 'Nasi Goreng & Masakan Panas', Harga: 12.50, Stok: '' }
-                ];
-                const ws = XLSX.utils.json_to_sheet(sample);
-                const wb = XLSX.utils.book_new();
-                XLSX.utils.book_append_sheet(wb, ws, 'Menu');
-                XLSX.writeFile(wb, 'templat_menu_ombak_tomyam.xlsx');
-                showToast('Templat Excel dimuat turun!');
-            });
-
-            document.getElementById('excel-upload-input').addEventListener('change', function (e) {
-                const file = e.target.files[0];
-                if (!file || !window.XLSX) return;
-                const reader = new FileReader();
-                reader.onload = function (evt) {
-                    try {
-                        const wb = XLSX.read(new Uint8Array(evt.target.result), { type: 'array' });
-                        const sheet = wb.Sheets[wb.SheetNames[0]];
-                        const rows = XLSX.utils.sheet_to_json(sheet);
-                        let added = 0;
-                        rows.forEach(function (r) {
-                            const name = r.Nama || r.name || r.Menu;
-                            if (!name) return;
-                            const rawStock = r.Stok !== undefined ? r.Stok : r.stock;
-                            menuItems.push({
-                                id: 'm' + Date.now() + Math.floor(Math.random() * 1000),
-                                name: String(name).trim(),
-                                category: String(r.Kategori || r.category || 'Sampingan').trim(),
-                                price: parseFloat(Number(r.Harga || r.price || 0).toFixed(2)),
-                                stock: (rawStock === '' || rawStock === undefined || rawStock === null) ? null : parseInt(rawStock, 10)
-                            });
-                            added += 1;
-                        });
-                        saveState();
-                        renderMenuTable();
-                        renderPosMenu();
-                        showToast(added + ' menu berjaya diimport dari Excel!');
-                    } catch (err) {
-                        showToast('Gagal membaca fail Excel.', 'error');
+                showConfirm(title, msg, function () {
+                    if (editId) {
+                        const idx = menuItems.findIndex(function (m) { return m.id === editId; });
+                        if (idx !== -1) menuItems[idx] = Object.assign({ id: editId }, payload);
+                        showToast('Menu dikemas kini!');
+                    } else {
+                        menuItems.push(Object.assign({ id: 'm' + Date.now() }, payload));
+                        showToast('Menu baharu ditambah!');
                     }
-                    e.target.value = '';
-                };
-                reader.readAsArrayBuffer(file);
+                    saveState();
+                    closeModal('menu-modal');
+                    renderMenuTable();
+                    renderPosMenu();
+                });
             });
-
-            // ==========================================
-            // PENGURUSAN ADD-ON
-            // ==========================================
-            function renderAddonTable() {
-                const tbody = document.getElementById('addon-table-body');
-                if (!tbody) return;
-                tbody.innerHTML = '';
-                addonsList.forEach(function (ad) {
-                    const tr = document.createElement('tr');
-                    tr.className = 'hover:bg-sand-50';
-
-                    const tdName = document.createElement('td');
-                    tdName.className = 'p-4 font-bold text-coffee-800';
-                    tdName.textContent = ad.name;
-
-                    const tdPrice = document.createElement('td');
-                    tdPrice.className = 'p-4 font-bold text-ocean-600';
-                    tdPrice.textContent = fmtRM(ad.price);
-
-                    const tdAct = document.createElement('td');
-                    tdAct.className = 'p-4 text-right space-x-2';
-
-                    const editBtn = document.createElement('button');
-                    editBtn.type = 'button';
-                    editBtn.className = 'px-2.5 py-1 rounded-lg bg-ocean-100 text-ocean-700 text-xs font-bold';
-                    editBtn.textContent = 'Edit';
-                    editBtn.addEventListener('click', function () {
-                        document.getElementById('addon-setup-modal-title').textContent = 'Edit Add-on';
-                        document.getElementById('addon-edit-id').value = ad.id;
-                        document.getElementById('addon-setup-name').value = ad.name;
-                        document.getElementById('addon-setup-price').value = ad.price;
-                        openModal('addon-setup-modal');
-                    });
-
-                    const delBtn = document.createElement('button');
-                    delBtn.type = 'button';
-                    delBtn.className = 'px-2.5 py-1 rounded-lg bg-red-100 text-red-700 text-xs font-bold';
-                    delBtn.textContent = 'Padam';
-                    delBtn.addEventListener('click', function () {
-                        addonsList = addonsList.filter(function (a) { return a.id !== ad.id; });
-                        saveState();
-                        renderAddonTable();
-                        showToast('Add-on dipadam.');
-                    });
-
-                    tdAct.appendChild(editBtn);
-                    tdAct.appendChild(delBtn);
-
-                    tr.appendChild(tdName);
-                    tr.appendChild(tdPrice);
-                    tr.appendChild(tdAct);
-                    tbody.appendChild(tr);
-                });
-            }
-
-            document.getElementById('add-addon-setup-btn').addEventListener('click', function () {
-                document.getElementById('addon-setup-modal-title').textContent = 'Tambah Add-on Baharu';
-                document.getElementById('addon-setup-form').reset();
-                document.getElementById('addon-edit-id').value = '';
-                openModal('addon-setup-modal');
-            });
-
-            document.getElementById('addon-setup-form').addEventListener('submit', function (e) {
-                e.preventDefault();
-                const editId = document.getElementById('addon-edit-id').value;
-                const payload = {
-                    name: document.getElementById('addon-setup-name').value.trim(),
-                    price: parseFloat(document.getElementById('addon-setup-price').value) || 0
-                };
-                if (editId) {
-                    const idx = addonsList.findIndex(function (a) { return a.id === editId; });
-                    if (idx !== -1) addonsList[idx] = Object.assign({ id: editId }, payload);
-                    showToast('Add-on dikemas kini!');
-                } else {
-                    addonsList.push(Object.assign({ id: 'a' + Date.now() }, payload));
-                    showToast('Add-on baharu ditambah!');
-                }
-                saveState();
-                closeModal('addon-setup-modal');
-                renderAddonTable();
-            });
-
-            // ==========================================
-            // SETUP MEJA MAKAN (TABLE SETUP)
-            // ==========================================
-            function renderTableZonePills() {
-                const wrap = document.getElementById('table-zone-pills');
-                if (!wrap) return;
-                wrap.innerHTML = '';
-                TABLE_ZONES.forEach(function (zone) {
-                    const btn = document.createElement('button');
-                    btn.type = 'button';
-                    const active = activeTableZone === zone;
-                    btn.className = 'shrink-0 px-4 py-2 rounded-full text-xs font-bold transition shadow-sm ' +
-                        (active ? 'bg-ocean-500 text-white' : 'bg-white/90 text-coffee-700 border border-sand-200 hover:bg-cyan-50');
-                    btn.textContent = zone;
-                    btn.addEventListener('click', function () {
-                        activeTableZone = zone;
-                        renderTableZonePills();
-                        renderTableSetupGrid();
-                    });
-                    wrap.appendChild(btn);
-                });
-            }
-
-            function renderTableSetupGrid() {
-                const grid = document.getElementById('table-setup-grid');
-                if (!grid) return;
-
-                let totalAvail = 0;
-                let totalRes = 0;
-                let totalOcc = 0;
-                let totalPax = 0;
-
-                tablesList.forEach(function (t) {
-                    const st = getTableStatus(t.id);
-                    if (st === 'reserved') totalRes += 1;
-                    else if (st === 'occupied') totalOcc += 1;
-                    else totalAvail += 1;
-                    totalPax += Number(t.pax || 0);
-                });
-
-                document.getElementById('tbl-stat-total').textContent = String(tablesList.length);
-                document.getElementById('tbl-stat-avail').textContent = String(totalAvail);
-                document.getElementById('tbl-stat-res').textContent = String(totalRes);
-                document.getElementById('tbl-stat-occ').textContent = String(totalOcc);
-                document.getElementById('tbl-stat-pax').textContent = totalPax + ' pax';
-
-                const filtered = tablesList.filter(function (t) {
-                    return activeTableZone === 'Semua' || t.area === activeTableZone;
-                });
-
-                grid.innerHTML = '';
-
-                if (filtered.length === 0) {
-                    const empty = document.createElement('div');
-                    empty.className = 'col-span-full text-center py-8 text-xs text-coffee-600 bg-white/90 rounded-2xl border border-dashed border-sand-300';
-                    empty.textContent = 'Tiada meja dalam zon "' + activeTableZone + '".';
-                    grid.appendChild(empty);
-                    return;
-                }
-
-                filtered.forEach(function (t) {
-                    const st = getTableStatus(t.id);
-                    const badgeCls = st === 'occupied'
-                        ? 'bg-rose-100 text-rose-700 border-rose-200'
-                        : st === 'reserved'
-                        ? 'bg-amber-100 text-amber-800 border-amber-200'
-                        : 'bg-emerald-100 text-emerald-700 border-emerald-200';
-                    const badgeText = st === 'occupied' ? 'Digunakan' : st === 'reserved' ? 'Ditempah' : 'Tersedia';
-
-                    const card = document.createElement('div');
-                    card.className = 'bg-white/95 rounded-2xl p-4 border border-sand-200 shadow-sm hover:shadow-md transition flex flex-col justify-between gap-3';
-
-                    const top = document.createElement('div');
-                    top.className = 'flex items-start justify-between gap-2';
-
-                    const info = document.createElement('div');
-                    const title = document.createElement('h4');
-                    title.className = 'font-bold text-base text-coffee-800';
-                    title.textContent = t.name;
-
-                    const meta = document.createElement('p');
-                    meta.className = 'text-xs text-coffee-600 mt-0.5';
-                    meta.textContent = t.area + ' • ' + t.pax + ' pax';
-
-                    info.appendChild(title);
-                    info.appendChild(meta);
-
-                    const badge = document.createElement('span');
-                    badge.className = 'px-2.5 py-1 rounded-full text-[10px] font-bold border ' + badgeCls;
-                    badge.textContent = badgeText;
-
-                    top.appendChild(info);
-                    top.appendChild(badge);
-
-                    const actions = document.createElement('div');
-                    actions.className = 'flex items-center justify-between gap-2 pt-3 border-t border-sand-100';
-
-                    const stSelect = document.createElement('select');
-                    stSelect.className = 'px-2 py-1.5 rounded-lg bg-sand-50 border border-sand-200 text-[11px] font-semibold text-coffee-700';
-                    [
-                        { v: 'available', l: 'Tersedia' },
-                        { v: 'reserved', l: 'Ditempah' },
-                        { v: 'occupied', l: 'Digunakan' }
-                    ].forEach(function (opt) {
-                        const o = document.createElement('option');
-                        o.value = opt.v;
-                        o.textContent = opt.l;
-                        if (t.status === opt.v) o.selected = true;
-                        stSelect.appendChild(o);
-                    });
-                    stSelect.addEventListener('change', function () {
-                        t.status = stSelect.value;
-                        saveState();
-                        renderTableSetupGrid();
-                        renderTableGrid('pos-table-grid', 'order-table-no', 'selected-pos-table-label');
-                        renderTableGrid('res-table-grid', 'res-table-no', 'selected-res-table-label');
-                        showToast('Status ' + t.name + ' dikemas kini.');
-                    });
-
-                    const btnGroup = document.createElement('div');
-                    btnGroup.className = 'flex items-center gap-1.5';
-
-                    const editBtn = document.createElement('button');
-                    editBtn.type = 'button';
-                    editBtn.className = 'px-2.5 py-1.5 rounded-lg bg-ocean-100 text-ocean-700 text-[11px] font-bold hover:bg-ocean-200';
-                    editBtn.textContent = 'Edit';
-                    editBtn.addEventListener('click', function () {
-                        document.getElementById('table-setup-modal-title').textContent = 'Edit Meja Makan';
-                        document.getElementById('table-edit-id').value = t.id;
-                        document.getElementById('table-setup-name').value = t.name;
-                        document.getElementById('table-setup-area').value = t.area;
-                        document.getElementById('table-setup-pax').value = t.pax;
-                        document.getElementById('table-setup-status').value = t.status || 'available';
-                        openModal('table-setup-modal');
-                    });
-
-                    const delBtn = document.createElement('button');
-                    delBtn.type = 'button';
-                    delBtn.className = 'px-2.5 py-1.5 rounded-lg bg-red-100 text-red-700 text-[11px] font-bold hover:bg-red-200';
-                    delBtn.textContent = 'Padam';
-                    delBtn.addEventListener('click', function () {
-                        tablesList = tablesList.filter(function (x) { return x.id !== t.id; });
-                        saveState();
-                        renderTableSetupGrid();
-                        renderTableGrid('pos-table-grid', 'order-table-no', 'selected-pos-table-label');
-                        renderTableGrid('res-table-grid', 'res-table-no', 'selected-res-table-label');
-                        showToast('Meja ' + t.name + ' dipadam.');
-                    });
-
-                    btnGroup.appendChild(editBtn);
-                    btnGroup.appendChild(delBtn);
-
-                    actions.appendChild(stSelect);
-                    actions.appendChild(btnGroup);
-
-                    card.appendChild(top);
-                    card.appendChild(actions);
-                    grid.appendChild(card);
-                });
-            }
-
-            document.getElementById('add-table-setup-btn').addEventListener('click', function () {
-                document.getElementById('table-setup-modal-title').textContent = 'Tambah Meja Baharu';
-                document.getElementById('table-setup-form').reset();
-                document.getElementById('table-edit-id').value = '';
-                document.getElementById('table-setup-pax').value = 4;
-                document.getElementById('table-setup-status').value = 'available';
-                openModal('table-setup-modal');
-            });
-
             document.getElementById('table-setup-form').addEventListener('submit', function (e) {
                 e.preventDefault();
                 const editId = document.getElementById('table-edit-id').value;
@@ -2665,130 +2408,36 @@
                     status: document.getElementById('table-setup-status').value || 'available'
                 };
 
-                if (editId) {
-                    const idx = tablesList.findIndex(function (t) { return t.id === editId; });
-                    if (idx !== -1) tablesList[idx] = payload;
-                    showToast('Meja ' + name + ' dikemas kini!');
-                } else {
+                if (!editId) {
                     const exists = tablesList.some(function (t) { return t.id.toLowerCase() === name.toLowerCase(); });
                     if (exists) {
                         showToast('Kod meja "' + name + '" sudah wujud.', 'error');
                         return;
                     }
-                    tablesList.push(payload);
-                    showToast('Meja ' + name + ' berjaya ditambah!');
                 }
 
-                saveState();
-                closeModal('table-setup-modal');
-                renderTableSetupGrid();
-                renderTableGrid('pos-table-grid', 'order-table-no', 'selected-pos-table-label');
-                renderTableGrid('res-table-grid', 'res-table-no', 'selected-res-table-label');
-            });
+                const title = editId ? 'Sahkan Kemas Kini Meja' : 'Sahkan Tambah Meja';
+                const msg = editId
+                    ? 'Kemas kini meja "' + name + '" (' + payload.area + ', ' + payload.pax + ' pax)?'
+                    : 'Tambah meja baharu "' + name + '" (' + payload.area + ', ' + payload.pax + ' pax)?';
 
-            // ==========================================
-            // TRANSAKSI & RESIT
-            // ==========================================
-            function renderTxTable() {
-                const tbody = document.getElementById('tx-table-body');
-                tbody.innerHTML = '';
-                transactions.forEach(function (tx) {
-                    const tr = document.createElement('tr');
-                    tr.className = 'hover:bg-sand-50';
+                showConfirm(title, msg, function () {
+                    if (editId) {
+                        const idx = tablesList.findIndex(function (t) { return t.id === editId; });
+                        if (idx !== -1) tablesList[idx] = payload;
+                        showToast('Meja ' + name + ' dikemas kini!');
+                    } else {
+                        tablesList.push(payload);
+                        showToast('Meja ' + name + ' berjaya ditambah!');
+                    }
 
-                    const tdId = document.createElement('td');
-                    tdId.className = 'p-4 font-bold text-ocean-600';
-                    tdId.textContent = tx.id;
-
-                    const tdDt = document.createElement('td');
-                    tdDt.className = 'p-4 text-xs';
-                    tdDt.textContent = new Date(tx.timestamp).toLocaleString('ms-MY');
-
-                    const tdType = document.createElement('td');
-                    tdType.className = 'p-4 text-xs font-semibold';
-                    tdType.textContent = tx.orderType + ' • ' + tx.tableNo;
-
-                    const tdPay = document.createElement('td');
-                    tdPay.className = 'p-4 text-xs font-bold';
-                    tdPay.textContent = tx.paymentMethod;
-
-                    const tdTotal = document.createElement('td');
-                    tdTotal.className = 'p-4 font-extrabold text-coffee-800';
-                    tdTotal.textContent = fmtRM(tx.total);
-
-                    const tdBtn = document.createElement('td');
-                    tdBtn.className = 'p-4 text-right';
-                    const b = document.createElement('button');
-                    b.type = 'button';
-                    b.className = 'px-3 py-1.5 rounded-lg bg-ocean-500 text-white text-xs font-bold hover:bg-ocean-600';
-                    b.textContent = 'Lihat Resit';
-                    b.addEventListener('click', function () {
-                        showReceipt(tx);
-                    });
-                    tdBtn.appendChild(b);
-
-                    tr.appendChild(tdId);
-                    tr.appendChild(tdDt);
-                    tr.appendChild(tdType);
-                    tr.appendChild(tdPay);
-                    tr.appendChild(tdTotal);
-                    tr.appendChild(tdBtn);
-                    tbody.appendChild(tr);
-                });
-            }
-
-            // ==========================================
-            // DASHBOARD ADMIN & CHART.JS
-            // ==========================================
-            function getLocalDateStr(ts) {
-                const d = ts ? new Date(ts) : new Date();
-                const y = d.getFullYear();
-                const m = String(d.getMonth() + 1).padStart(2, '0');
-                const day = String(d.getDate()).padStart(2, '0');
-                return y + '-' + m + '-' + day;
-            }
-
-            function setDashRangeDates(range) {
-                const fromEl = document.getElementById('dash-date-from');
-                const toEl = document.getElementById('dash-date-to');
-                if (!fromEl || !toEl) return;
-                const today = getLocalDateStr();
-                if (range === 'today') {
-                    fromEl.value = today;
-                    toEl.value = today;
-                } else if (range === '7days') {
-                    fromEl.value = getLocalDateStr(Date.now() - 86400000 * 6);
-                    toEl.value = today;
-                } else if (range === 'month') {
-                    const now = new Date();
-                    fromEl.value = getLocalDateStr(new Date(now.getFullYear(), now.getMonth(), 1).getTime());
-                    toEl.value = today;
-                } else {
-                    fromEl.value = '';
-                    toEl.value = '';
-                }
-            }
-
-            setDashRangeDates('today');
-
-            document.querySelectorAll('.dash-filter-btn').forEach(function (btn) {
-                btn.addEventListener('click', function () {
-                    activeDashRange = btn.getAttribute('data-range');
-                    setDashRangeDates(activeDashRange);
-                    document.querySelectorAll('.dash-filter-btn').forEach(function (b) {
-                        const active = b.getAttribute('data-range') === activeDashRange;
-                        b.className = 'dash-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold ' +
-                            (active ? 'bg-ocean-500 text-white shadow-sm' : 'bg-white text-coffee-700 border border-sand-200');
-                    });
-                    renderDashboard();
+                    saveState();
+                    closeModal('table-setup-modal');
+                    renderTableSetupGrid();
+                    renderTableGrid('pos-table-grid', 'order-table-no', 'selected-pos-table-label');
+                    renderTableGrid('res-table-grid', 'res-table-no', 'selected-res-table-label');
                 });
             });
-
-            function onCustomDateChange() {
-                activeDashRange = 'custom';
-                document.querySelectorAll('.dash-filter-btn').forEach(function (b) {
-                    b.className = 'dash-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-white text-coffee-700 border border-sand-200';
-                });
                 renderDashboard();
             }
 
